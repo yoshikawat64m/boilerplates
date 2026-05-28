@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+from types import TracebackType
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from invoice.infrastructure.database import SessionLocal
+from invoice.infrastructure.repositories import SqlAlchemyInvoiceRepository
+
+
+class SqlAlchemyInvoiceUnitOfWork:
+    def __init__(self, session_factory: sessionmaker[Session] = SessionLocal) -> None:
+        self._session_factory = session_factory
+        self._session: Session | None = None
+        self.invoices: SqlAlchemyInvoiceRepository
+
+    def __enter__(self) -> SqlAlchemyInvoiceUnitOfWork:
+        self._session = self._session_factory()
+        self.invoices = SqlAlchemyInvoiceRepository(self._session)
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        if self._session is None:
+            return
+        try:
+            if exc_type is None:
+                self._session.commit()
+            else:
+                self._session.rollback()
+        finally:
+            self._session.close()
